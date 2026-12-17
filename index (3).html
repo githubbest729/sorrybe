@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorry Bae</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: Georgia, "Times New Roman", serif;
+    background: radial-gradient(circle at 50% 30%, #3a1c3f 0%, #1a0d24 70%);
+    color: #ffe9f0;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center;
+  }
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 24px; gap: 22px;
+    transition: opacity .8s ease; }
+  .hidden { opacity: 0; pointer-events: none; }
+  h1 { font-size: clamp(2.4rem, 9vw, 4.5rem); font-weight: normal; letter-spacing: .02em;
+    text-shadow: 0 0 30px rgba(255,120,170,.6); }
+  p { font-size: clamp(1.05rem, 3.6vw, 1.4rem); line-height: 1.6; max-width: 30ch; opacity: .95; }
+  button {
+    font-family: inherit; font-size: 1.15rem; padding: 14px 30px; border-radius: 999px;
+    border: none; cursor: pointer; color: #fff;
+    background: linear-gradient(135deg, #ff5c93, #ff8fb1);
+    box-shadow: 0 6px 24px rgba(255,92,147,.45);
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  button:hover { transform: scale(1.06); }
+  button:active { transform: scale(.96); }
+  button.no { background: #4a3550; box-shadow: none; position: relative; }
+  .row { display: flex; gap: 18px; align-items: center; justify-content: center; flex-wrap: wrap; min-height: 60px; }
+  .heart { position: fixed; bottom: -40px; pointer-events: none; opacity: .8;
+    animation: rise linear forwards; z-index: 0; }
+  @keyframes rise { to { transform: translateY(-115vh) rotate(25deg); opacity: 0; } }
+  .big-heart { font-size: 4rem; animation: beat 1.2s ease-in-out infinite; }
+  @keyframes beat { 0%,100% { transform: scale(1); } 15% { transform: scale(1.25); } 30% { transform: scale(1); } 45% { transform: scale(1.18); } }
+  .screen > * { position: relative; z-index: 2; }
+  #muteBtn { position: fixed; top: 14px; right: 14px; z-index: 10; padding: 8px 14px; font-size: .95rem;
+    background: rgba(255,255,255,.12); box-shadow: none; }
+</style>
+</head>
+<body>
+
+<button id="muteBtn" class="hidden">🔊</button>
+
+<!-- Screen 1: tap to start (needed so the browser allows sound) -->
+<div class="screen" id="s0">
+  <div class="big-heart">💌</div>
+  <p>I have something to say to you…</p>
+  <button id="startBtn">Open</button>
+</div>
+
+<!-- Screen 2: apology -->
+<div class="screen hidden" id="s1">
+  <h1>I'm sorry, bae 💔</h1>
+  <p id="line">I hurt you, and I hate that I did.</p>
+  <button id="nextBtn">Continue</button>
+</div>
+
+<!-- Screen 3: ask -->
+<div class="screen hidden" id="s2">
+  <h1>Can you forgive me?</h1>
+  <p>I promise to listen better, love harder, and do better.</p>
+  <div class="row" id="btnRow">
+    <button id="yesBtn">Yes 💖</button>
+    <button id="noBtn" class="no">No</button>
+  </div>
+</div>
+
+<!-- Screen 4: yay -->
+<div class="screen hidden" id="s3">
+  <div class="big-heart">🥹💖</div>
+  <h1>Thank you, bae</h1>
+  <p>I love you so much. I'll make it up to you every day. 🌹</p>
+</div>
+
+<script>
+(() => {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let ctx, master, muted = false, loopTimer = null, mode = "sad";
+
+  const $ = id => document.getElementById(id);
+  const show = id => { document.querySelectorAll(".screen").forEach(s => s.classList.add("hidden")); $(id).classList.remove("hidden"); };
+
+  function initAudio() {
+    if (ctx) return;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = 0.5;
+    master.connect(ctx.destination);
+  }
+
+  const midi = n => 440 * Math.pow(2, (n - 69) / 12);
+
+  function tone(freq, start, dur, {type="sine", vol=0.25, attack=0.02, slide=0} = {}) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, start);
+    if (slide) o.frequency.exponentialRampToValueAtTime(freq + slide, start + dur);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(vol, start + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    o.connect(g); g.connect(master);
+    o.start(start); o.stop(start + dur + 0.05);
+  }
+
+  // UI sounds
+  const sfx = {
+    click() { const t = ctx.currentTime; tone(880, t, .12, {type:"triangle", vol:.2}); tone(1320, t+.06, .15, {type:"triangle", vol:.15}); },
+    hover() { tone(520, ctx.currentTime, .08, {type:"sine", vol:.08}); },
+    dodge() { const t = ctx.currentTime; tone(600, t, .18, {type:"square", vol:.06, slide:-350}); },
+    sob()   { const t = ctx.currentTime; tone(420, t, .5, {type:"sine", vol:.18, slide:-160}); tone(340, t+.45, .6, {type:"sine", vol:.15, slide:-120}); },
+    yay() {
+      const t = ctx.currentTime;
+      [72,76,79,84,88,91,96].forEach((n,i) => tone(midi(n), t+i*.09, .5, {type:"triangle", vol:.22}));
+      [60,64,67,72].forEach(n => tone(midi(n), t+.7, 1.6, {type:"sine", vol:.14, attack:.05}));
+    }
+  };
+
+  // Background music: soft sad lullaby (A minor) then happy major after forgiveness
+  const sadSeq   = [69,72,76,72, 67,71,74,71, 65,69,72,69, 64,67,71,67];
+  const happySeq = [72,76,79,76, 74,77,81,77, 71,74,79,74, 72,76,79,84];
+  function playLoop() {
+    clearTimeout(loopTimer);
+    if (!ctx) return;
+    const seq = mode === "sad" ? sadSeq : happySeq;
+    const step = mode === "sad" ? 0.55 : 0.32;
+    const t0 = ctx.currentTime + 0.05;
+    seq.forEach((n, i) => {
+      tone(midi(n), t0 + i*step, step*1.8, {type:"sine", vol:.11, attack:.03});
+      if (i % 4 === 0) tone(midi(n-24), t0 + i*step, step*4, {type:"triangle", vol:.08, attack:.06});
+    });
+    loopTimer = setTimeout(playLoop, seq.length * step * 1000);
+  }
+
+  // floating hearts
+  function heart(emoji) {
+    const h = document.createElement("div");
+    h.className = "heart";
+    h.textContent = emoji || ["💖","💗","💕","🌹","💞"][Math.floor(Math.random()*5)];
+    h.style.left = Math.random()*100 + "vw";
+    h.style.fontSize = (18 + Math.random()*28) + "px";
+    h.style.animationDuration = (5 + Math.random()*5) + "s";
+    document.body.appendChild(h);
+    setTimeout(() => h.remove(), 11000);
+  }
+  let heartTimer = setInterval(() => heart(), 900);
+  function burst() { for (let i = 0; i < 40; i++) setTimeout(() => heart(), i*60); }
+
+  // flow
+  $("startBtn").onclick = () => {
+    initAudio(); ctx.resume();
+    sfx.click(); playLoop();
+    $("muteBtn").classList.remove("hidden");
+    show("s1");
+  };
+
+  const lines = [
+    "I hurt you, and I hate that I did.",
+    "You deserve better than my mistakes.",
+    "I'm truly, deeply sorry.",
+  ];
+  let li = 0;
+  $("nextBtn").onclick = () => {
+    sfx.click(); sfx.sob();
+    li++;
+    if (li < lines.length) { $("line").textContent = lines[li]; }
+    else { show("s2"); }
+  };
+
+  // the "No" button runs away
+  const noBtn = $("noBtn");
+  function dodge() {
+    sfx.dodge();
+    const pad = 20;
+    const x = pad + Math.random() * (window.innerWidth - noBtn.offsetWidth - pad*2);
+    const y = pad + Math.random() * (window.innerHeight - noBtn.offsetHeight - pad*2);
+    noBtn.style.position = "fixed";
+    noBtn.style.left = x + "px";
+    noBtn.style.top = y + "px";
+  }
+  noBtn.addEventListener("mouseenter", dodge);
+  noBtn.addEventListener("touchstart", e => { e.preventDefault(); dodge(); }, {passive:false});
+  noBtn.addEventListener("click", dodge);
+
+  $("yesBtn").onclick = () => {
+    mode = "happy"; playLoop();
+    sfx.yay(); burst();
+    show("s3");
+    clearInterval(heartTimer);
+    heartTimer = setInterval(() => heart(), 250);
+  };
+
+  document.querySelectorAll("button").forEach(b => b.addEventListener("mouseenter", () => { if (ctx && b.id !== "noBtn") sfx.hover(); }));
+
+  $("muteBtn").onclick = () => {
+    muted = !muted;
+    master.gain.value = muted ? 0 : 0.5;
+    $("muteBtn").textContent = muted ? "🔇" : "🔊";
+  };
+})();
+</script>
+</body>
+</html>
